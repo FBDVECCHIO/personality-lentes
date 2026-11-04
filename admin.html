@@ -1739,6 +1739,72 @@ create policy "Permitir delete em config_geral_personality" on config_geral_pers
             </form>
         </div>
     </div>
-    <script src="admin.js?v=4.18"></script>
+
+    <!-- Modal de Edição de Pontuação de Produtos com Data de Corte (v4.19) -->
+    <div id="modalEditProductPoints" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.82); z-index: 10000; justify-content: center; align-items: center; padding: 20px; box-sizing: border-box; backdrop-filter: blur(4px);">
+        <div class="glass-card" style="width: 100%; max-width: 520px; padding: 26px; border: 1px solid rgba(197,168,92,0.35); border-radius: 12px; box-sizing: border-box; background: #0a0a0d; box-shadow: 0 10px 40px rgba(0,0,0,0.7);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 10px;">
+                <h3 style="font-family: var(--font-heading); color: var(--gold-light); margin: 0; font-size: 17px; display: flex; align-items: center; gap: 8px;">✏️ Editar Pontuação do Produto</h3>
+                <button type="button" id="btnCloseEditPointsModal" style="background: none; border: none; color: var(--text-muted); font-size: 20px; cursor: pointer; line-height: 1;" title="Fechar">✕</button>
+            </div>
+            
+            <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 15px; line-height: 1.5;">
+                Altere a regra de pontuação do produto. A nova pontuação será salva no catálogo para lançamentos futuros e reajustará automaticamente todas as vendas cadastradas a partir da data de corte.
+            </p>
+
+            <form id="formEditProductPoints">
+                <input type="hidden" id="editPointsSaleId" />
+                <input type="hidden" id="editPointsLenteOrig" />
+                <input type="hidden" id="editPointsArOrig" />
+                
+                <!-- Informações de Referência da O.S. -->
+                <div style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.07); border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; font-size: 12px; line-height: 1.6;">
+                    <div><span style="color: var(--gold-light); font-weight: 700;">O.S. de Referência:</span> <code id="editPointsOsRef" style="color:#fff; font-size: 13px;">#---</code> &nbsp;|&nbsp; <span style="color: var(--gold-light); font-weight: 700;">Vendedor:</span> <strong id="editPointsSellerRef" style="color:#fff;">---</strong></div>
+                    <div><span style="color: var(--text-muted);">Data da Venda:</span> <span id="editPointsDateRef" style="color:#60a5fa; font-weight: 600;">---</span> &nbsp;|&nbsp; <span style="color: var(--text-muted);">Ótica:</span> <span id="editPointsStoreRef" style="color:#ddd;">---</span></div>
+                </div>
+
+                <!-- Lente -->
+                <div id="groupEditLentePoints" class="input-group" style="margin-bottom: 14px;">
+                    <label style="font-size: 12px; color: var(--gold-light); font-weight: 700; display: block; margin-bottom: 5px;">
+                        Lente: <span id="labelEditLenteNome" style="color: #fff; font-weight: 600;">---</span>
+                    </label>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <input type="number" id="inputEditLentePoints" min="0" max="500" required style="width: 100%; padding: 9px 12px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; color: #fff; font-size: 13px; font-family: inherit;" />
+                        <span style="color: var(--gold-light); font-size: 12px; font-weight: 700; white-space: nowrap;">Pontos</span>
+                    </div>
+                </div>
+
+                <!-- Antirreflexo (se houver) -->
+                <div id="groupEditArPoints" class="input-group" style="margin-bottom: 14px;">
+                    <label style="font-size: 12px; color: var(--gold-light); font-weight: 700; display: block; margin-bottom: 5px;">
+                        Antirreflexo: <span id="labelEditArNome" style="color: #fff; font-weight: 600;">---</span>
+                    </label>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <input type="number" id="inputEditArPoints" min="0" max="300" style="width: 100%; padding: 9px 12px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.12); border-radius: 6px; color: #fff; font-size: 13px; font-family: inherit;" />
+                        <span style="color: var(--gold-light); font-size: 12px; font-weight: 700; white-space: nowrap;">Pontos</span>
+                    </div>
+                </div>
+
+                <!-- Data de Corte / Vigência -->
+                <div class="input-group" style="margin-bottom: 18px;">
+                    <label for="inputEditCutOffDate" style="font-size: 12px; color: #10b981; font-weight: 700; display: block; margin-bottom: 5px;">
+                        📅 Data de Início da Nova Vigência (Data de Corte)
+                    </label>
+                    <input type="date" id="inputEditCutOffDate" required style="width: 100%; padding: 9px 12px; background: rgba(0,0,0,0.5); border: 1px solid rgba(16,185,129,0.35); border-radius: 6px; color: #fff; font-size: 13px; font-family: inherit;" />
+                    <small style="font-size: 11px; color: var(--text-muted); display: block; margin-top: 6px; line-height: 1.4;">
+                        🛡️ Vendas anteriores a esta data <strong>NÃO</strong> serão modificadas (pontuação histórica preservada). Vendas a partir desta data receberão a nova pontuação imediatamente.
+                    </small>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                    <button type="button" class="btn btn-outline-gold btn-sm" id="btnCancelEditPoints" style="padding: 8px 16px;">Cancelar</button>
+                    <button type="submit" class="btn btn-gold btn-sm" id="btnSaveEditPoints" style="padding: 8px 20px; font-weight: 700;">Salvar e Atualizar 💾</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="points_helper.js"></script>
+    <script src="admin.js?v=4.19"></script>
 </body>
 </html>

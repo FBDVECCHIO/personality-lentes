@@ -4152,17 +4152,17 @@ document.addEventListener('DOMContentLoaded', () => {
         let ptsLente = Number(sale.pontos_lente) || 0;
         let ptsAr = Number(sale.pontos_ar) || 0;
 
-        // Se pontos_lente veio corrompido com o valor em R$ da lente (ex: > 100), ou zerado com lente informada
-        if (ptsLente > 100 || ptsLente <= 0) {
+        // Se pontos_lente veio corrompido com o valor em R$ da lente (ex: > 500), ou zerado com lente informada
+        if (ptsLente > 500 || ptsLente <= 0) {
             let matched = false;
             if (sale.lente_familia && typeof adminPremiosConfig !== 'undefined' && Array.isArray(adminPremiosConfig)) {
-                const conf = adminPremiosConfig.find(p => p.categoria === 'lente' && p.nome === sale.lente_familia);
-                if (conf && Number(conf.pontos) > 0 && Number(conf.pontos) <= 100) {
+                const conf = adminPremiosConfig.find(p => p.categoria === 'lente' && (p.nome || '').trim().toLowerCase() === (sale.lente_familia || '').trim().toLowerCase());
+                if (conf && Number(conf.pontos) > 0) {
                     ptsLente = Number(conf.pontos);
                     matched = true;
                 }
             }
-            if (!matched && ptsLente > 100) {
+            if (!matched && ptsLente > 500) {
                 // Heurística pelo nome da família do produto
                 const u = (sale.lente_familia || '').toUpperCase();
                 if (u.startsWith('PR ') || u.startsWith('PR-') || u.startsWith('OC ') || u.includes('OFFICE') || u.includes('MULTI') || u.includes('PROGRESSIV') || u.includes('GOLD') || u.includes('TECNO') || u.includes('MAXVISION') || u.includes('DIGITAL HD') || u.includes('PREMIUM')) {
@@ -4175,12 +4175,12 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        // Se pontos_ar veio corrompido (ex: > 50)
-        if (ptsAr > 50) {
+        // Se pontos_ar veio corrompido (ex: > 300)
+        if (ptsAr > 300) {
             let matchedAr = false;
             if (sale.ar_familia && typeof adminPremiosConfig !== 'undefined' && Array.isArray(adminPremiosConfig)) {
-                const confAr = adminPremiosConfig.find(p => p.categoria === 'antirreflexo' && p.nome === sale.ar_familia);
-                if (confAr && Number(confAr.pontos) >= 0 && Number(confAr.pontos) <= 50) {
+                const confAr = adminPremiosConfig.find(p => p.categoria === 'antirreflexo' && (p.nome || '').trim().toLowerCase() === (sale.ar_familia || '').trim().toLowerCase());
+                if (confAr && Number(confAr.pontos) >= 0) {
                     ptsAr = Number(confAr.pontos);
                     matchedAr = true;
                 }
@@ -4860,7 +4860,10 @@ document.addEventListener('DOMContentLoaded', () => {
                                     ${sale.ar_familia ? `<div style="color: var(--text-muted); font-size: 10.5px;">+ ${escapeHtml(sale.ar_familia)} (${sPtsInfo.ptsAr} Ptos)</div>` : ''}
                                 </td>
                                 <td style="padding: 8px 10px; font-size: 12px; text-align: center;">
-                                    <strong style="color: var(--gold-light);">${sPts} Pts</strong>
+                                    <div style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+                                        <strong style="color: var(--gold-light);">${sPts} Pts</strong>
+                                        <button type="button" class="btn-edit-sale-points" data-id="${sale.id}" title="Editar pontuação deste produto da data de corte para frente" style="background: rgba(197, 168, 92, 0.12); border: 1px solid rgba(197, 168, 92, 0.35); color: var(--gold-light); border-radius: 4px; padding: 2px 6px; font-size: 11px; cursor: pointer; line-height: 1.2;">✏️</button>
+                                    </div>
                                     <div style="font-size: 10.5px; color: var(--text-muted);">R$ ${sValProdutos.toFixed(2)} venda</div>
                                 </td>
                                 <td style="padding: 8px 10px; font-size: 12px; text-align: center;">
@@ -5022,7 +5025,10 @@ document.addEventListener('DOMContentLoaded', () => {
                             </label>
                         </td>
                         <td style="text-align: center;">
-                            <strong style="color: var(--gold-light); font-size: 12.5px;">${totalPts} Ptos</strong>
+                            <div style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+                                <strong style="color: var(--gold-light); font-size: 12.5px;">${totalPts} Ptos</strong>
+                                <button type="button" class="btn-edit-sale-points" data-id="${sale.id}" title="Editar pontuação deste produto da data de corte para frente" style="background: rgba(197, 168, 92, 0.12); border: 1px solid rgba(197, 168, 92, 0.35); color: var(--gold-light); border-radius: 4px; padding: 2px 6px; font-size: 11px; cursor: pointer; line-height: 1.2;">✏️</button>
+                            </div>
                         </td>
                         <td style="text-align: center;">${statusText}</td>
                         <td style="text-align: center; white-space: nowrap;"><div style="display:inline-flex; gap:4px; align-items:center; justify-content:center;">${actionBtn}</div></td>
@@ -5281,7 +5287,10 @@ document.addEventListener('DOMContentLoaded', () => {
                                 ${sale.ar_familia ? `<div style="color: var(--text-muted); font-size: 10.5px;">+ ${escapeHtml(sale.ar_familia)} (${sPtsInfo.ptsAr} Pts)</div>` : ''}
                             </td>
                             <td style="padding: 8px 10px; font-size: 12px; text-align: center;">
-                                <strong style="color: var(--gold-light);">${sPts} Pts</strong>
+                                <div style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+                                    <strong style="color: var(--gold-light);">${sPts} Pts</strong>
+                                    <button type="button" class="btn-edit-sale-points" data-id="${sale.id}" title="Editar pontuação deste produto da data de corte para frente" style="background: rgba(197, 168, 92, 0.12); border: 1px solid rgba(197, 168, 92, 0.35); color: var(--gold-light); border-radius: 4px; padding: 2px 6px; font-size: 11px; cursor: pointer; line-height: 1.2;">✏️</button>
+                                </div>
                                 <div style="font-size: 10.5px; color: var(--text-muted);">R$ ${sValProdutos.toFixed(2)} venda</div>
                             </td>
                             <td style="padding: 8px 10px; font-size: 12px; text-align: center;">
@@ -6658,6 +6667,304 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             });
         }
+    }
+
+    // -------------------------------------------------------------
+    // 5.3 Modal de Edição de Pontuação de Produtos com Data de Corte (v4.19)
+    // -------------------------------------------------------------
+    function openEditProductPointsModal(saleId) {
+        if (!allSubmittedSales) return;
+        const sale = allSubmittedSales.find(s => String(s.id) === String(saleId));
+        if (!sale) {
+            alert('Venda não localizada.');
+            return;
+        }
+
+        const modal = document.getElementById('modalEditProductPoints');
+        if (!modal) return;
+
+        const ptsInfo = getSalePoints(sale);
+        const saleDate = (sale.data_venda || (sale.created_at ? sale.created_at.substring(0, 10) : '') || new Date().toISOString().substring(0, 10));
+        
+        // Data de corte padrão: data da venda ou data atual se venda for anterior
+        const todayStr = new Date().toISOString().substring(0, 10);
+        const defaultCutOff = saleDate > todayStr ? saleDate : todayStr;
+
+        document.getElementById('editPointsSaleId').value = sale.id;
+        document.getElementById('editPointsLenteOrig').value = sale.lente_familia || '';
+        document.getElementById('editPointsArOrig').value = sale.ar_familia || '';
+
+        document.getElementById('editPointsOsRef').textContent = '#' + (sale.os || 'N/A');
+        document.getElementById('editPointsSellerRef').textContent = sale.vendedor_nome || 'N/A';
+        document.getElementById('editPointsDateRef').textContent = sale.data_venda ? new Date(sale.data_venda + 'T12:00:00').toLocaleDateString('pt-BR') : (sale.created_at ? new Date(sale.created_at).toLocaleDateString('pt-BR') : 'N/A');
+        document.getElementById('editPointsStoreRef').textContent = sale.loja || 'N/A';
+
+        // Lente
+        const groupLente = document.getElementById('groupEditLentePoints');
+        const labelLente = document.getElementById('labelEditLenteNome');
+        const inputLente = document.getElementById('inputEditLentePoints');
+        if (sale.lente_familia) {
+            groupLente.style.display = 'block';
+            labelLente.textContent = sale.lente_familia;
+            inputLente.value = ptsInfo.ptsLente;
+            inputLente.required = true;
+        } else {
+            groupLente.style.display = 'none';
+            inputLente.required = false;
+        }
+
+        // Antirreflexo
+        const groupAr = document.getElementById('groupEditArPoints');
+        const labelAr = document.getElementById('labelEditArNome');
+        const inputAr = document.getElementById('inputEditArPoints');
+        const hasAr = sale.ar_familia && sale.ar_familia !== 'N/A' && sale.ar_familia !== 'Nenhum' && sale.ar_familia.trim() !== '';
+        if (hasAr) {
+            groupAr.style.display = 'block';
+            labelAr.textContent = sale.ar_familia;
+            inputAr.value = ptsInfo.ptsAr;
+        } else {
+            groupAr.style.display = 'none';
+            inputAr.value = '0';
+        }
+
+        document.getElementById('inputEditCutOffDate').value = defaultCutOff;
+
+        modal.style.display = 'flex';
+    }
+
+    function closeEditProductPointsModal() {
+        const modal = document.getElementById('modalEditProductPoints');
+        if (modal) modal.style.display = 'none';
+        const form = document.getElementById('formEditProductPoints');
+        if (form) form.reset();
+    }
+
+    async function updateProductCatalogPoints(lenteNome, newLentePts, arNome, newArPts) {
+        if (!Array.isArray(adminPremiosConfig)) adminPremiosConfig = [];
+        const url = getSupabaseUrl();
+        const key = getSupabaseKey();
+        const configTable = localStorage.getItem('personality_sb_premios_config_table') || 'premios_config_personality';
+        const cleanUrl = url ? url.replace(/\/$/, "").replace(/\/rest\/v1$/, "") : '';
+
+        const updateItem = async (cat, nome, newPts) => {
+            if (!nome || newPts === undefined) return;
+            const normName = nome.trim().toLowerCase();
+            let item = adminPremiosConfig.find(p => (p.nome || '').trim().toLowerCase() === normName);
+            if (item) {
+                item.pontos = Number(newPts);
+                if (cleanUrl && key) {
+                    try {
+                        const patchUrl = item.id && !item.id.startsWith('def-') && item.id.length > 8
+                            ? `${cleanUrl}/rest/v1/${configTable}?id=eq.${item.id}`
+                            : `${cleanUrl}/rest/v1/${configTable}?nome=eq.${encodeURIComponent(item.nome)}`;
+                        await fetch(patchUrl, {
+                            method: 'PATCH',
+                            headers: {
+                                'apikey': key,
+                                'Authorization': `Bearer ${key}`,
+                                'Content-Type': 'application/json',
+                                'Prefer': 'return=minimal'
+                            },
+                            body: JSON.stringify({ pontos: Number(newPts) })
+                        });
+                    } catch (e) {
+                        console.warn('Erro ao atualizar pontos no Supabase para ' + nome, e);
+                    }
+                }
+            } else {
+                const newItem = {
+                    id: 'conf-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
+                    categoria: cat,
+                    nome: nome,
+                    pontos: Number(newPts),
+                    valor: 0,
+                    permitido: true
+                };
+                adminPremiosConfig.push(newItem);
+                if (cleanUrl && key) {
+                    try {
+                        await fetch(`${cleanUrl}/rest/v1/${configTable}`, {
+                            method: 'POST',
+                            headers: {
+                                'apikey': key,
+                                'Authorization': `Bearer ${key}`,
+                                'Content-Type': 'application/json',
+                                'Prefer': 'return=minimal'
+                            },
+                            body: JSON.stringify({
+                                categoria: cat,
+                                nome: nome,
+                                pontos: Number(newPts),
+                                valor: 0,
+                                permitido: true
+                            })
+                        });
+                    } catch (e) {
+                        console.warn('Erro ao inserir novo produto no catálogo:', e);
+                    }
+                }
+            }
+        };
+
+        if (lenteNome) await updateItem('lente', lenteNome, newLentePts);
+        if (arNome) await updateItem('antirreflexo', arNome, newArPts);
+
+        localStorage.setItem('personality_premios_config', JSON.stringify(adminPremiosConfig));
+        renderUnifiedRewardsTable();
+    }
+
+    // Delegação de clique para todos os botões ✏️ de edição de pontuação
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-edit-sale-points');
+        if (btn) {
+            e.preventDefault();
+            e.stopPropagation();
+            const sid = btn.getAttribute('data-id');
+            if (sid) {
+                openEditProductPointsModal(sid);
+            }
+        }
+    });
+
+    const btnCloseEditPoints = document.getElementById('btnCloseEditPointsModal');
+    if (btnCloseEditPoints) btnCloseEditPoints.addEventListener('click', closeEditProductPointsModal);
+    const btnCancelEditPoints = document.getElementById('btnCancelEditPoints');
+    if (btnCancelEditPoints) btnCancelEditPoints.addEventListener('click', closeEditProductPointsModal);
+    const modalEditPoints = document.getElementById('modalEditProductPoints');
+    if (modalEditPoints) {
+        modalEditPoints.addEventListener('click', (e) => {
+            if (e.target === modalEditPoints) closeEditProductPointsModal();
+        });
+    }
+
+    const formEditPoints = document.getElementById('formEditProductPoints');
+    if (formEditPoints) {
+        formEditPoints.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btnSave = document.getElementById('btnSaveEditPoints');
+            const originalBtnText = btnSave ? btnSave.textContent : 'Salvar e Atualizar 💾';
+            if (btnSave) {
+                btnSave.disabled = true;
+                btnSave.textContent = 'Atualizando... ⏳';
+            }
+
+            try {
+                const saleId = document.getElementById('editPointsSaleId').value;
+                const lenteNome = document.getElementById('editPointsLenteOrig').value.trim();
+                const arNome = document.getElementById('editPointsArOrig').value.trim();
+                const newLentePts = Number(document.getElementById('inputEditLentePoints').value) || 0;
+                const newArPts = Number(document.getElementById('inputEditArPoints').value) || 0;
+                const cutOffDate = document.getElementById('inputEditCutOffDate').value;
+
+                if (!cutOffDate) {
+                    alert('Por favor, informe a data de corte.');
+                    return;
+                }
+
+                // 1. Atualiza regra de pontuação no Catálogo (adminPremiosConfig e Supabase premios_config_personality)
+                await updateProductCatalogPoints(lenteNome, newLentePts, arNome, newArPts);
+
+                // 2. Aplica reajuste em lote nas vendas existentes (allSubmittedSales)
+                const updates = {
+                    lenteNome: lenteNome,
+                    newLentePts: newLentePts,
+                    arNome: arNome,
+                    newArPts: newArPts
+                };
+
+                const helper = (typeof PointsHelper !== 'undefined') ? PointsHelper : {
+                    shouldUpdateSalePoints: (s, cat, name, dt) => {
+                        const sDt = (s.data_venda || (s.created_at ? s.created_at.substring(0, 10) : ''));
+                        if (!sDt || sDt < dt) return false;
+                        const target = name.trim().toLowerCase();
+                        if (cat === 'lente') return (s.lente_familia || '').trim().toLowerCase() === target;
+                        if (cat === 'antirreflexo') return (s.ar_familia || '').trim().toLowerCase() === target;
+                        return false;
+                    },
+                    applyPointsUpdateToSales: (list, up, dt) => {
+                        let aff = 0;
+                        const res = list.map(s => {
+                            let chg = false;
+                            const ns = { ...s };
+                            if (up.lenteNome && up.newLentePts !== undefined && helper.shouldUpdateSalePoints(ns, 'lente', up.lenteNome, dt)) {
+                                ns.pontos_lente = Number(up.newLentePts) || 0;
+                                chg = true;
+                            }
+                            if (up.arNome && up.newArPts !== undefined && helper.shouldUpdateSalePoints(ns, 'antirreflexo', up.arNome, dt)) {
+                                ns.pontos_ar = Number(up.newArPts) || 0;
+                                chg = true;
+                            }
+                            if (chg) aff++;
+                            return ns;
+                        });
+                        return { updatedSales: res, affectedCount: aff };
+                    }
+                };
+
+                // Identifica vendas afetadas para atualizar no Supabase
+                const salesToPatch = [];
+                allSubmittedSales.forEach(s => {
+                    const updateLente = lenteNome && helper.shouldUpdateSalePoints(s, 'lente', lenteNome, cutOffDate);
+                    const updateAr = arNome && helper.shouldUpdateSalePoints(s, 'antirreflexo', arNome, cutOffDate);
+                    if (updateLente || updateAr) {
+                        salesToPatch.push({
+                            id: s.id,
+                            pontos_lente: updateLente ? newLentePts : Number(s.pontos_lente || 0),
+                            pontos_ar: updateAr ? newArPts : Number(s.pontos_ar || 0)
+                        });
+                    }
+                });
+
+                // 3. Persiste no Supabase em lote (premios_lancados_personality)
+                const url = getSupabaseUrl();
+                const key = getSupabaseKey();
+                const premiosTable = localStorage.getItem('personality_sb_premios_table') || 'premios_lancados_personality';
+
+                if (url && key && salesToPatch.length > 0) {
+                    const cleanUrl = url.replace(/\/$/, "").replace(/\/rest\/v1$/, "");
+                    
+                    const patchPromises = salesToPatch.map(item => {
+                        const patchBody = {};
+                        if (lenteNome) patchBody.pontos_lente = item.pontos_lente;
+                        if (arNome) patchBody.pontos_ar = item.pontos_ar;
+                        return fetch(`${cleanUrl}/rest/v1/${premiosTable}?id=eq.${item.id}`, {
+                            method: 'PATCH',
+                            headers: {
+                                'apikey': key,
+                                'Authorization': `Bearer ${key}`,
+                                'Content-Type': 'application/json',
+                                'Prefer': 'return=minimal'
+                            },
+                            body: JSON.stringify(patchBody)
+                        });
+                    });
+                    await Promise.all(patchPromises);
+                }
+
+                // 4. Atualiza allSubmittedSales na memória e localStorage
+                const result = helper.applyPointsUpdateToSales(allSubmittedSales, updates, cutOffDate);
+                allSubmittedSales = result.updatedSales;
+                localStorage.setItem('personality_local_sales', JSON.stringify(allSubmittedSales));
+
+                // 5. Re-renderiza todos os painéis dependentes
+                renderPremiosManager();
+                renderDashboardPremios();
+
+                closeEditProductPointsModal();
+
+                const cutOffFormatted = cutOffDate.split('-').reverse().join('/');
+                alert(`✅ Pontuação atualizada com sucesso!\n\n• Regra salva no catálogo de prêmios.\n• ${salesToPatch.length} venda(s) reajustada(s) a partir de ${cutOffFormatted}.\n• Vendas anteriores a ${cutOffFormatted} permaneceram com a pontuação histórica intacta.`);
+
+            } catch (err) {
+                console.error('[ERRO-EDIT-POINTS]:', err);
+                alert(`Erro ao salvar nova pontuação: ${err.message}`);
+            } finally {
+                if (btnSave) {
+                    btnSave.disabled = false;
+                    btnSave.textContent = originalBtnText;
+                }
+            }
+        });
     }
 
     async function updateSaleStatus(saleId, newStatus) {

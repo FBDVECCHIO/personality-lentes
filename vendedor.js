@@ -192,12 +192,16 @@ document.addEventListener('DOMContentLoaded', () => {
         resizeRadarCanvas();
         
         list.forEach((item) => {
-            let pointsVal = 100;
-            if (currentRewardsConfig && currentRewardsConfig.length > 0) {
-                const lensConf = currentRewardsConfig.find(c => c.categoria === 'lente' && c.nome === item.lente_familia) || { pontos: 0 };
-                const arConf = currentRewardsConfig.find(c => c.categoria === 'antirreflexo' && c.nome === item.ar_familia) || { pontos: 0 };
+            let pointsVal = 0;
+            if (item.pontos_lente !== undefined || item.pontos_ar !== undefined) {
+                pointsVal = (Number(item.pontos_lente) || 0) + (Number(item.pontos_ar) || 0);
+            }
+            if (pointsVal <= 0 && currentRewardsConfig && currentRewardsConfig.length > 0) {
+                const lensConf = currentRewardsConfig.find(c => c.categoria === 'lente' && (c.nome || '').trim().toLowerCase() === (item.lente_familia || '').trim().toLowerCase()) || { pontos: 0 };
+                const arConf = currentRewardsConfig.find(c => c.categoria === 'antirreflexo' && (c.nome || '').trim().toLowerCase() === (item.ar_familia || '').trim().toLowerCase()) || { pontos: 0 };
                 pointsVal = (lensConf.pontos || 0) + (arConf.pontos || 0) || 100;
             }
+            if (pointsVal <= 0) pointsVal = 30;
             
             const radius = 40 + Math.min(pointsVal / 8, 20);
             
@@ -1533,12 +1537,32 @@ document.addEventListener('DOMContentLoaded', () => {
             sales.forEach(sale => {
                 let ptsLente = Number(sale.pontos_lente) || 0;
                 let ptsAr = Number(sale.pontos_ar) || 0;
-                if (ptsLente > 100) {
-                    const u = (sale.lente_familia || '').toUpperCase();
-                    if (u.startsWith('LP ') || u.startsWith('VS ') || u.includes('PRONTA') || u.includes('VISAO')) ptsLente = 15;
-                    else ptsLente = 30;
+                if (ptsLente > 500 || ptsLente <= 0) {
+                    let matchedL = false;
+                    if (currentRewardsConfig && currentRewardsConfig.length > 0) {
+                        const confL = currentRewardsConfig.find(c => c.categoria === 'lente' && (c.nome || '').trim().toLowerCase() === (sale.lente_familia || '').trim().toLowerCase());
+                        if (confL && Number(confL.pontos) > 0) {
+                            ptsLente = Number(confL.pontos);
+                            matchedL = true;
+                        }
+                    }
+                    if (!matchedL && ptsLente > 500) {
+                        const u = (sale.lente_familia || '').toUpperCase();
+                        if (u.startsWith('LP ') || u.startsWith('VS ') || u.includes('PRONTA') || u.includes('VISAO')) ptsLente = 15;
+                        else ptsLente = 30;
+                    }
                 }
-                if (ptsAr > 50) ptsAr = 0;
+                if (ptsAr > 300) {
+                    let matchedA = false;
+                    if (currentRewardsConfig && currentRewardsConfig.length > 0) {
+                        const confAr = currentRewardsConfig.find(c => c.categoria === 'antirreflexo' && (c.nome || '').trim().toLowerCase() === (sale.ar_familia || '').trim().toLowerCase());
+                        if (confAr && Number(confAr.pontos) >= 0) {
+                            ptsAr = Number(confAr.pontos);
+                            matchedA = true;
+                        }
+                    }
+                    if (!matchedA) ptsAr = 0;
+                }
                 const totPts = ptsLente + ptsAr;
                 const totVal = Number(sale.valor_lente || 0) + Number(sale.valor_ar || 0);
 
