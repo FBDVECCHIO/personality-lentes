@@ -7,11 +7,32 @@ function getSaleDateString(sale) {
     if (!sale) return '';
     const dateSource = sale.data_venda || sale.created_at;
     if (!dateSource) return '';
-    return String(dateSource).substring(0, 10);
+    const str = String(dateSource).trim();
+    if (str.includes('/')) {
+        const parts = str.split('/');
+        if (parts.length === 3) {
+            return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        }
+    }
+    return str.substring(0, 10);
 }
 
-function shouldUpdateSalePoints(sale, productCategory, productName, cutOffDate) {
-    if (!sale || !productName || !cutOffDate) return false;
+function shouldUpdateSalePoints(sale, productCategory, productName, cutOffDate, referenceSaleId) {
+    if (!sale || !productName) return false;
+    
+    // Se for especificamente a venda selecionada pelo usuário para edição, sempre atualiza o produto editado
+    if (referenceSaleId && String(sale.id) === String(referenceSaleId)) {
+        const normTarget = productName.trim().toLowerCase();
+        if (productCategory === 'lente') {
+            return (sale.lente_familia || '').trim().toLowerCase() === normTarget;
+        }
+        if (productCategory === 'antirreflexo') {
+            return (sale.ar_familia || '').trim().toLowerCase() === normTarget;
+        }
+        return false;
+    }
+
+    if (!cutOffDate) return false;
     const saleDate = getSaleDateString(sale);
     if (!saleDate || saleDate < cutOffDate) return false;
 
@@ -25,7 +46,7 @@ function shouldUpdateSalePoints(sale, productCategory, productName, cutOffDate) 
     return false;
 }
 
-function applyPointsUpdateToSales(salesList, updates, cutOffDate) {
+function applyPointsUpdateToSales(salesList, updates, cutOffDate, referenceSaleId) {
     if (!Array.isArray(salesList)) return { updatedSales: [], affectedCount: 0 };
     const { lenteNome, newLentePts, arNome, newArPts } = updates || {};
     let affectedCount = 0;
@@ -33,13 +54,14 @@ function applyPointsUpdateToSales(salesList, updates, cutOffDate) {
     const updatedSales = salesList.map(sale => {
         let changed = false;
         const newSale = { ...sale };
+        const isRef = referenceSaleId && String(sale.id) === String(referenceSaleId);
 
-        if (lenteNome && newLentePts !== undefined && shouldUpdateSalePoints(newSale, 'lente', lenteNome, cutOffDate)) {
+        if (lenteNome && newLentePts !== undefined && (isRef || shouldUpdateSalePoints(newSale, 'lente', lenteNome, cutOffDate, referenceSaleId))) {
             newSale.pontos_lente = Number(newLentePts) || 0;
             changed = true;
         }
 
-        if (arNome && newArPts !== undefined && shouldUpdateSalePoints(newSale, 'antirreflexo', arNome, cutOffDate)) {
+        if (arNome && newArPts !== undefined && (isRef || shouldUpdateSalePoints(newSale, 'antirreflexo', arNome, cutOffDate, referenceSaleId))) {
             newSale.pontos_ar = Number(newArPts) || 0;
             changed = true;
         }

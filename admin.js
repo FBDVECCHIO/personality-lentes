@@ -4157,7 +4157,7 @@ document.addEventListener('DOMContentLoaded', () => {
             let matched = false;
             if (sale.lente_familia && typeof adminPremiosConfig !== 'undefined' && Array.isArray(adminPremiosConfig)) {
                 const conf = adminPremiosConfig.find(p => p.categoria === 'lente' && (p.nome || '').trim().toLowerCase() === (sale.lente_familia || '').trim().toLowerCase());
-                if (conf && Number(conf.pontos) > 0) {
+                if (conf && conf.pontos !== undefined && conf.pontos !== null && !isNaN(conf.pontos)) {
                     ptsLente = Number(conf.pontos);
                     matched = true;
                 }
@@ -6684,11 +6684,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!modal) return;
 
         const ptsInfo = getSalePoints(sale);
-        const saleDate = (sale.data_venda || (sale.created_at ? sale.created_at.substring(0, 10) : '') || new Date().toISOString().substring(0, 10));
-        
-        // Data de corte padrão: data da venda ou data atual se venda for anterior
+        const saleDate = (sale.data_venda || (sale.created_at ? sale.created_at.substring(0, 10) : ''));
         const todayStr = new Date().toISOString().substring(0, 10);
-        const defaultCutOff = saleDate > todayStr ? saleDate : todayStr;
+        // Data de corte padrão: a data da venda selecionada (ou data atual caso não haja data)
+        const defaultCutOff = saleDate ? saleDate.substring(0, 10) : todayStr;
+
+        // Pré-carrega catálogo se ainda estiver incompleto
+        if ((!adminPremiosConfig || adminPremiosConfig.length <= 5) && typeof loadRewardsConfig === 'function') {
+            loadRewardsConfig().catch(() => {});
+        }
 
         document.getElementById('editPointsSaleId').value = sale.id;
         document.getElementById('editPointsLenteOrig').value = sale.lente_familia || '';
@@ -6746,61 +6750,130 @@ document.addEventListener('DOMContentLoaded', () => {
         const configTable = localStorage.getItem('personality_sb_premios_config_table') || 'premios_config_personality';
         const cleanUrl = url ? url.replace(/\/$/, "").replace(/\/rest\/v1$/, "") : '';
 
+        // Se catálogo local estiver vazio ou só com defaults e houver conexão com Supabase, busca catálogo completo
+        if (adminPremiosConfig.length <= 5 && cleanUrl && key) {
+            try {
+                const getRes = await fetch(`${cleanUrl}/rest/v1/${configTable}?select=*`, {
+                    headers: { 'apikey': key, 'Authorization': `Bearer ${key}` }
+                });
+                if (getRes.ok) {
+                    const fetchedConfig = await getRes.json();
+                    if (Array.isArray(fetchedConfig) && fetchedConfig.length > 0) {
+                        adminPremiosConfig = fetchedConfig;
+                    }
+                }
+            } catch(e) {}
+        }
+
         const updateItem = async (cat, nome, newPts) => {
-            if (!nome || newPts === undefined) return;
+            if (!nome || newPts === undefined || isNaN(newPts)) return;
             const normName = nome.trim().toLowerCase();
             let item = adminPremiosConfig.find(p => (p.nome || '').trim().toLowerCase() === normName);
+
             if (item) {
                 item.pontos = Number(newPts);
                 if (cleanUrl && key) {
                     try {
-                        const patchUrl = item.id && !item.id.startsWith('def-') && item.id.length > 8
+                        const isUuid = item.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id);
+                        const patchUrl = isUuid
                             ? `${cleanUrl}/rest/v1/${configTable}?id=eq.${item.id}`
-                            : `${cleanUrl}/rest/v1/${configTable}?nome=eq.${encodeURIComponent(item.nome)}`;
-                        await fetch(patchUrl, {
+                            : `${cleanUrl}/rest/v1/${configTable}?nome=eq.${encodeURIComponent(item.nome || nome.trim())}`;
+                        
+                        const patchRes = await fetch(patchUrl, {
                             method: 'PATCH',
                             headers: {
                                 'apikey': key,
                                 'Authorization': `Bearer ${key}`,
                                 'Content-Type': 'application/json',
-                                'Prefer': 'return=minimal'
+                                'Prefer': 'return=representation'
                             },
                             body: JSON.stringify({ pontos: Number(newPts) })
                         });
+
+                        const patchedData = await patchRes.json().catch(() => []);
+                        // Se não encontrou por ID, tenta por nome exato
+                        if (Array.isArray(patchedData) && patchedData.length === 0) {
+                            await fetch(`${cleanUrl}/rest/v1/${configTable}?nome=eq.${encodeURIComponent(nome.trim())}`, {
+                                method: 'PATCH',
+                                headers: {
+                                    'apikey': key,
+                                    'Authorization': `Bearer ${key}`,
+                                    'Content-Type': 'application/json',
+                                    'Prefer': 'return=representation'
+                                },
+                                body: JSON.stringify({ pontos: Number(newPts) })
+                            });
+                        }
                     } catch (e) {
                         console.warn('Erro ao atualizar pontos no Supabase para ' + nome, e);
                     }
                 }
             } else {
-                const newItem = {
-                    id: 'conf-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
-                    categoria: cat,
-                    nome: nome,
-                    pontos: Number(newPts),
-                    valor: 0,
-                    permitido: true
-                };
-                adminPremiosConfig.push(newItem);
+                // Item não existia no cache local. Tenta atualizar direto por nome no Supabase primeiro
+                let foundInSb = false;
                 if (cleanUrl && key) {
                     try {
-                        await fetch(`${cleanUrl}/rest/v1/${configTable}`, {
-                            method: 'POST',
+                        const directPatchRes = await fetch(`${cleanUrl}/rest/v1/${configTable}?nome=eq.${encodeURIComponent(nome.trim())}`, {
+                            method: 'PATCH',
                             headers: {
                                 'apikey': key,
                                 'Authorization': `Bearer ${key}`,
                                 'Content-Type': 'application/json',
-                                'Prefer': 'return=minimal'
+                                'Prefer': 'return=representation'
                             },
-                            body: JSON.stringify({
-                                categoria: cat,
-                                nome: nome,
-                                pontos: Number(newPts),
-                                valor: 0,
-                                permitido: true
-                            })
+                            body: JSON.stringify({ pontos: Number(newPts) })
                         });
+                        if (directPatchRes.ok) {
+                            const patchedList = await directPatchRes.json().catch(() => []);
+                            if (Array.isArray(patchedList) && patchedList.length > 0) {
+                                foundInSb = true;
+                                adminPremiosConfig.push(patchedList[0]);
+                            }
+                        }
                     } catch (e) {
-                        console.warn('Erro ao inserir novo produto no catálogo:', e);
+                        console.warn('Erro ao verificar/atualizar por nome no Supabase:', e);
+                    }
+                }
+
+                if (!foundInSb) {
+                    const newItem = {
+                        categoria: cat,
+                        nome: nome.trim(),
+                        pontos: Number(newPts),
+                        valor: 0,
+                        permitido: true
+                    };
+                    if (cleanUrl && key) {
+                        try {
+                            const postRes = await fetch(`${cleanUrl}/rest/v1/${configTable}`, {
+                                method: 'POST',
+                                headers: {
+                                    'apikey': key,
+                                    'Authorization': `Bearer ${key}`,
+                                    'Content-Type': 'application/json',
+                                    'Prefer': 'return=representation'
+                                },
+                                body: JSON.stringify(newItem)
+                            });
+                            if (postRes.ok) {
+                                const createdData = await postRes.json().catch(() => []);
+                                if (Array.isArray(createdData) && createdData[0]) {
+                                    adminPremiosConfig.push(createdData[0]);
+                                } else {
+                                    newItem.id = 'local-' + Date.now();
+                                    adminPremiosConfig.push(newItem);
+                                }
+                            } else {
+                                newItem.id = 'local-' + Date.now();
+                                adminPremiosConfig.push(newItem);
+                            }
+                        } catch (e) {
+                            newItem.id = 'local-' + Date.now();
+                            adminPremiosConfig.push(newItem);
+                        }
+                    } else {
+                        newItem.id = 'local-' + Date.now();
+                        adminPremiosConfig.push(newItem);
                     }
                 }
             }
@@ -6810,7 +6883,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (arNome) await updateItem('antirreflexo', arNome, newArPts);
 
         localStorage.setItem('personality_premios_config', JSON.stringify(adminPremiosConfig));
-        renderUnifiedRewardsTable();
+        if (typeof renderUnifiedRewardsTable === 'function') {
+            renderUnifiedRewardsTable();
+        }
     }
 
     // Delegação de clique para todos os botões ✏️ de edição de pontuação
@@ -6873,7 +6948,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 };
 
                 const helper = (typeof PointsHelper !== 'undefined') ? PointsHelper : {
-                    shouldUpdateSalePoints: (s, cat, name, dt) => {
+                    shouldUpdateSalePoints: (s, cat, name, dt, refId) => {
+                        if (!s || !name) return false;
+                        if (refId && String(s.id) === String(refId)) return true;
                         const sDt = (s.data_venda || (s.created_at ? s.created_at.substring(0, 10) : ''));
                         if (!sDt || sDt < dt) return false;
                         const target = name.trim().toLowerCase();
@@ -6881,16 +6958,17 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (cat === 'antirreflexo') return (s.ar_familia || '').trim().toLowerCase() === target;
                         return false;
                     },
-                    applyPointsUpdateToSales: (list, up, dt) => {
+                    applyPointsUpdateToSales: (list, up, dt, refId) => {
                         let aff = 0;
                         const res = list.map(s => {
                             let chg = false;
                             const ns = { ...s };
-                            if (up.lenteNome && up.newLentePts !== undefined && helper.shouldUpdateSalePoints(ns, 'lente', up.lenteNome, dt)) {
+                            const isRef = refId && String(ns.id) === String(refId);
+                            if (up.lenteNome && up.newLentePts !== undefined && (isRef || helper.shouldUpdateSalePoints(ns, 'lente', up.lenteNome, dt, refId))) {
                                 ns.pontos_lente = Number(up.newLentePts) || 0;
                                 chg = true;
                             }
-                            if (up.arNome && up.newArPts !== undefined && helper.shouldUpdateSalePoints(ns, 'antirreflexo', up.arNome, dt)) {
+                            if (up.arNome && up.newArPts !== undefined && (isRef || helper.shouldUpdateSalePoints(ns, 'antirreflexo', up.arNome, dt, refId))) {
                                 ns.pontos_ar = Number(up.newArPts) || 0;
                                 chg = true;
                             }
@@ -6904,8 +6982,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Identifica vendas afetadas para atualizar no Supabase
                 const salesToPatch = [];
                 allSubmittedSales.forEach(s => {
-                    const updateLente = lenteNome && helper.shouldUpdateSalePoints(s, 'lente', lenteNome, cutOffDate);
-                    const updateAr = arNome && helper.shouldUpdateSalePoints(s, 'antirreflexo', arNome, cutOffDate);
+                    const isRef = saleId && String(s.id) === String(saleId);
+                    const updateLente = Boolean(lenteNome && (isRef || helper.shouldUpdateSalePoints(s, 'lente', lenteNome, cutOffDate, saleId)));
+                    const updateAr = Boolean(arNome && (isRef || helper.shouldUpdateSalePoints(s, 'antirreflexo', arNome, cutOffDate, saleId)));
                     if (updateLente || updateAr) {
                         salesToPatch.push({
                             id: s.id,
@@ -6923,28 +7002,37 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (url && key && salesToPatch.length > 0) {
                     const cleanUrl = url.replace(/\/$/, "").replace(/\/rest\/v1$/, "");
                     
-                    const patchPromises = salesToPatch.map(item => {
+                    const patchPromises = salesToPatch.map(async item => {
                         const patchBody = {};
                         if (lenteNome) patchBody.pontos_lente = item.pontos_lente;
                         if (arNome) patchBody.pontos_ar = item.pontos_ar;
-                        return fetch(`${cleanUrl}/rest/v1/${premiosTable}?id=eq.${item.id}`, {
+                        const res = await fetch(`${cleanUrl}/rest/v1/${premiosTable}?id=eq.${item.id}`, {
                             method: 'PATCH',
                             headers: {
                                 'apikey': key,
                                 'Authorization': `Bearer ${key}`,
                                 'Content-Type': 'application/json',
-                                'Prefer': 'return=minimal'
+                                'Prefer': 'return=representation'
                             },
                             body: JSON.stringify(patchBody)
                         });
+                        if (!res.ok) {
+                            const errBody = await res.text().catch(() => '');
+                            console.error(`[PATCH-SALE-FAIL] ID ${item.id}:`, res.status, errBody);
+                            throw new Error(`Falha ao salvar venda ${item.id} no Supabase (${res.status})`);
+                        }
+                        return res;
                     });
                     await Promise.all(patchPromises);
                 }
 
-                // 4. Atualiza allSubmittedSales na memória e localStorage
-                const result = helper.applyPointsUpdateToSales(allSubmittedSales, updates, cutOffDate);
+                // 4. Atualiza allSubmittedSales na memória e nos storages locais
+                const result = helper.applyPointsUpdateToSales(allSubmittedSales, updates, cutOffDate, saleId);
                 allSubmittedSales = result.updatedSales;
-                localStorage.setItem('personality_local_sales', JSON.stringify(allSubmittedSales));
+                try {
+                    localStorage.setItem('personality_local_premios', JSON.stringify(allSubmittedSales));
+                    localStorage.setItem('personality_local_sales', JSON.stringify(allSubmittedSales));
+                } catch(e) {}
 
                 // 5. Re-renderiza todos os painéis dependentes
                 renderPremiosManager();
