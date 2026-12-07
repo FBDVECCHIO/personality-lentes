@@ -3450,6 +3450,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const adminPremiosTableHead = document.getElementById('adminPremiosTableHead');
     const btnPrintSelectedPremios = document.getElementById('btnPrintSelectedPremios');
     const btnPrintAllPremios = document.getElementById('btnPrintAllPremios');
+    const btnPrintListPremios = document.getElementById('btnPrintListPremios');
     const btnClearPremiosFilters = document.getElementById('btnClearPremiosFilters');
     const selectAllPremiosOS = document.getElementById('selectAllPremiosOS');
     const btnPrevPagePremios = document.getElementById('btnPrevPagePremios');
@@ -3687,6 +3688,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
             generatePremiosLancadosPDF(allSubmittedSales, 'Relatório Completo de Lançamentos de Prêmios');
+        });
+    }
+
+    if (btnPrintListPremios) {
+        btnPrintListPremios.addEventListener('click', () => {
+            const baseList = (lastFilteredPremiosSales && lastFilteredPremiosSales.length > 0) ? lastFilteredPremiosSales : allSubmittedSales;
+            if (!baseList || baseList.length === 0) {
+                alert('Nenhum lançamento de venda encontrado para gerar o PDF por vendedor!');
+                return;
+            }
+            let itemsToPrint = baseList.filter(s => selectedPremioIds.has(String(s.id)));
+            let title = 'Relatório e Conciliação de Prêmios por Vendedor (Seleção)';
+            if (itemsToPrint.length === 0) {
+                itemsToPrint = baseList;
+                title = 'Relatório e Conciliação de Prêmios por Vendedor';
+            }
+            generatePremiosPorVendedorPDF(itemsToPrint, title);
         });
     }
 
@@ -6014,6 +6032,231 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
                 <div class="footer">
                     Documento de prestação de contas de comissões e prêmios. Gerado eletronicamente por Personality Lenses.
+                </div>
+                <script>
+                    window.onload = function() {
+                        window.print();
+                        setTimeout(() => { window.close(); }, 500);
+                    }
+                </script>
+            </body>
+            </html>
+        `;
+        printWindow.document.write(html);
+        printWindow.document.close();
+    }
+
+    function generatePremiosPorVendedorPDF(items, title = 'Relatório e Conciliação de Prêmios por Vendedor') {
+        if (!items || items.length === 0) {
+            alert('Nenhum lançamento encontrado para gerar o PDF por vendedor.');
+            return;
+        }
+        const printWindow = window.open('', '_blank');
+        if (!printWindow) {
+            alert('Por favor, permita pop-ups para abrir a versão de impressão!');
+            return;
+        }
+
+        const sellersList = (loadedMembersList || []).filter(m => m.tipo === 'vend');
+        const groupsMap = {};
+
+        items.forEach(sale => {
+            const vKey = sale.vendedor_id
+                ? String(sale.vendedor_id)
+                : (sale.vendedor_nome ? 'nome_' + sale.vendedor_nome.trim().toLowerCase() : 'os_' + (sale.os || Math.random()));
+
+            if (!groupsMap[vKey]) {
+                groupsMap[vKey] = {
+                    vendedor_id: sale.vendedor_id || '',
+                    vendedor_nome: sale.vendedor_nome || 'Vendedor Desconhecido',
+                    loja: sale.loja || '',
+                    cpf: sale.cpf_vendedor || sale.cpf || '',
+                    sales: [],
+                    totalPts: 0,
+                    totalCash: 0,
+                    totalValProdutos: 0,
+                    pendentesPts: 0,
+                    validadosPts: 0,
+                    pagosPts: 0,
+                    pendentesCount: 0,
+                    validadosCount: 0,
+                    pagosCount: 0
+                };
+            }
+
+            const pts = getSalePoints(sale).totalPts;
+            const cash = pts * valorPontoConfig;
+            const valProdutos = Number(sale.valor_lente || 0) + Number(sale.valor_ar || 0);
+
+            groupsMap[vKey].sales.push(sale);
+            groupsMap[vKey].totalPts += pts;
+            groupsMap[vKey].totalCash += cash;
+            groupsMap[vKey].totalValProdutos += valProdutos;
+            if (!groupsMap[vKey].loja && sale.loja) groupsMap[vKey].loja = sale.loja;
+
+            const st = (sale.status || '').trim().toLowerCase();
+            if (st === 'validado' || st === 'a pagar') {
+                groupsMap[vKey].validadosPts += pts;
+                groupsMap[vKey].validadosCount++;
+            } else if (st === 'pendente') {
+                groupsMap[vKey].pendentesPts += pts;
+                groupsMap[vKey].pendentesCount++;
+            } else if (st === 'pago' || st.startsWith('pago')) {
+                groupsMap[vKey].pagosPts += pts;
+                groupsMap[vKey].pagosCount++;
+            }
+        });
+
+        const groups = Object.values(groupsMap).sort((a, b) =>
+            (a.vendedor_nome || '').localeCompare(b.vendedor_nome || '', 'pt-BR')
+        );
+
+        let totalGeralPts = 0;
+        let totalGeralCash = 0;
+        let totalGeralOS = 0;
+        groups.forEach(g => {
+            totalGeralPts += g.totalPts;
+            totalGeralCash += g.totalCash;
+            totalGeralOS += g.sales.length;
+        });
+
+        const groupsHtml = groups.map(group => {
+            const sellerInfo = getSellerInfo(group, sellersList);
+            const storeDisplay = group.loja || sellerInfo.loja_clinica || 'Não informada';
+
+            const statusParts = [];
+            if (group.pendentesCount > 0) statusParts.push(`Pendentes: ${group.pendentesCount} (${group.pendentesPts} Pts)`);
+            if (group.validadosCount > 0) statusParts.push(`A Pagar: ${group.validadosCount} (${group.validadosPts} Pts)`);
+            if (group.pagosCount > 0) statusParts.push(`Pagos: ${group.pagosCount} (${group.pagosPts} Pts)`);
+            const statusSummaryText = statusParts.join(' • ');
+
+            const sortedSales = [...group.sales].sort((a, b) => {
+                const da = a.data_venda || (a.created_at ? a.created_at.substring(0, 10) : '');
+                const db = b.data_venda || (b.created_at ? b.created_at.substring(0, 10) : '');
+                return da.localeCompare(db);
+            });
+
+            const salesRowsHtml = sortedSales.map(sale => {
+                const sVal = Number(sale.valor_lente || 0) + Number(sale.valor_ar || 0);
+                const sPts = getSalePoints(sale).totalPts;
+                const sCash = sPts * valorPontoConfig;
+                const dt = sale.data_venda
+                    ? new Date(sale.data_venda + 'T12:00:00').toLocaleDateString('pt-BR')
+                    : (sale.created_at ? new Date(sale.created_at).toLocaleDateString('pt-BR') : '-');
+
+                const stRaw = (sale.status || 'Pendente').trim();
+                const stLower = stRaw.toLowerCase();
+                let statusBadge = `<span style="background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: bold;">Pendente</span>`;
+                if (stLower === 'validado' || stLower === 'a pagar') {
+                    statusBadge = `<span style="background: #dcfce7; color: #166534; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: bold;">A Pagar</span>`;
+                } else if (stLower === 'pago' || stLower.startsWith('pago')) {
+                    statusBadge = `<span style="background: #dbeafe; color: #1e40af; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: bold;">Pago</span>`;
+                }
+
+                return `
+                    <tr>
+                        <td style="text-align: center; font-weight: bold; color: #1e293b;">#${escapeHtml(sale.os)}</td>
+                        <td style="text-align: center;">${dt}</td>
+                        <td><strong>${escapeHtml(sale.cliente_nome || 'Cliente não informado')}</strong></td>
+                        <td>${escapeHtml(sale.lente_familia || 'Lente Padrão')}${sale.ar_familia ? ' + ' + escapeHtml(sale.ar_familia) : ''}</td>
+                        <td style="text-align: center; font-weight: bold; color: #b45309;">${sPts} Pts</td>
+                        <td style="text-align: right;">R$ ${sVal.toFixed(2)}</td>
+                        <td style="text-align: right; font-weight: bold; color: #15803d;">R$ ${sCash.toFixed(2)}</td>
+                        <td style="text-align: center;">${statusBadge}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            return `
+                <div class="seller-group-card" style="margin-top: 18px; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden; break-inside: avoid !important; page-break-inside: avoid !important; -webkit-column-break-inside: avoid !important;">
+                    <div class="seller-group-header" style="background: #f8fafc; border-bottom: 2px solid #c5a85c; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                        <div>
+                            <span style="font-size: 13.5px; font-weight: 800; color: #0f172a;">👤 ${escapeHtml(group.vendedor_nome)}</span>
+                            <span style="font-size: 11.5px; color: #64748b; margin-left: 12px;">🏬 Ótica: <b>${escapeHtml(storeDisplay)}</b></span>
+                            ${statusSummaryText ? `<div style="font-size: 10.5px; color: #475569; margin-top: 3px;">${escapeHtml(statusSummaryText)}</div>` : ''}
+                        </div>
+                        <div style="text-align: right;">
+                            <div style="font-size: 12.5px; font-weight: 800; color: #15803d;">
+                                Total do Vendedor: R$ ${group.totalCash.toFixed(2)}
+                            </div>
+                            <div style="font-size: 11px; font-weight: 700; color: #b45309;">
+                                ${group.totalPts} Pts • ${group.sales.length} O.S.
+                            </div>
+                        </div>
+                    </div>
+                    <table style="width: 100%; border-collapse: collapse;">
+                        <thead>
+                            <tr style="background: #f1f5f9; color: #475569; font-size: 10px; text-transform: uppercase;">
+                                <th style="width: 70px; text-align: center; padding: 6px 8px; border: 1px solid #e2e8f0;">O.S.</th>
+                                <th style="width: 80px; text-align: center; padding: 6px 8px; border: 1px solid #e2e8f0;">Data</th>
+                                <th style="padding: 6px 8px; border: 1px solid #e2e8f0;">Cliente</th>
+                                <th style="padding: 6px 8px; border: 1px solid #e2e8f0;">Lente / Tratamento</th>
+                                <th style="width: 70px; text-align: center; padding: 6px 8px; border: 1px solid #e2e8f0;">Pontos</th>
+                                <th style="width: 90px; text-align: right; padding: 6px 8px; border: 1px solid #e2e8f0;">Valor Venda</th>
+                                <th style="width: 95px; text-align: right; padding: 6px 8px; border: 1px solid #e2e8f0;">Prêmio (R$)</th>
+                                <th style="width: 80px; text-align: center; padding: 6px 8px; border: 1px solid #e2e8f0;">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${salesRowsHtml}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }).join('');
+
+        const html = `
+            <!DOCTYPE html>
+            <html>
+            <head>
+                <meta charset="utf-8">
+                <title>${title} - Personality Lenses</title>
+                <style>
+                    @page { size: A4 portrait; margin: 12mm 12mm 15mm 12mm; }
+                    * { box-sizing: border-box; }
+                    body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; padding: 0; color: #1a1a1a; margin: 0; background: #fff; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #c5a85c; padding-bottom: 12px; margin-bottom: 18px; break-inside: avoid; page-break-inside: avoid; }
+                    .header h1 { font-size: 19px; color: #c5a85c; margin: 0; text-transform: uppercase; font-weight: 800; }
+                    .header span { font-size: 11px; color: #666; }
+                    table { width: 100%; border-collapse: collapse; }
+                    thead { display: table-header-group; }
+                    tbody { display: table-row-group; }
+                    tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+                    th, td { padding: 7px 10px; text-align: left; font-size: 11px; border: 1px solid #e2e8f0; }
+                    tr:nth-child(even) { background-color: #fafafa; }
+                    .seller-group-card { break-inside: avoid !important; page-break-inside: avoid !important; -webkit-column-break-inside: avoid !important; }
+                    .summary-box { display: flex; justify-content: space-between; align-items: center; margin-top: 25px; padding: 14px 20px; background: #fdfbf7; border: 2px solid #c5a85c; border-radius: 8px; font-size: 12.5px; break-inside: avoid !important; page-break-inside: avoid !important; }
+                    .footer { margin-top: 25px; font-size: 10px; color: #777; text-align: center; border-top: 1px solid #eee; padding-top: 12px; break-inside: avoid; page-break-inside: avoid; }
+                    @media print {
+                        body { padding: 0; }
+                        .no-print { display: none; }
+                        .header, .footer, .summary-box, .seller-group-card, tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+                    }
+                </style>
+            </head>
+            <body>
+                <div class="header">
+                    <div>
+                        <h1>${title}</h1>
+                        <span>Personality Lenses - Conciliação por Vendedor e Ordens Vinculadas</span>
+                    </div>
+                    <div>
+                        <span>Gerado em: ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR')}</span>
+                    </div>
+                </div>
+                ${groupsHtml}
+                <div class="summary-box">
+                    <div>
+                        <span>Vendedores Listados: <b>${groups.length}</b></span> &nbsp;&nbsp;|&nbsp;&nbsp;
+                        <span>Total de O.S.: <b>${totalGeralOS}</b></span> &nbsp;&nbsp;|&nbsp;&nbsp;
+                        <span style="color: #b45309;">Pontuação Total: <b>${totalGeralPts} Pts</b></span>
+                    </div>
+                    <div style="font-size: 15px; color: #15803d; font-weight: 800;">
+                        TOTAL GERAL EM PRÊMIOS: R$ ${totalGeralCash.toFixed(2)}
+                    </div>
+                </div>
+                <div class="footer">
+                    Documento analítico de conciliação de prêmios por vendedor. Gerado eletronicamente por Personality Lenses.
                 </div>
                 <script>
                     window.onload = function() {
